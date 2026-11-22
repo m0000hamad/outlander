@@ -1,4 +1,4 @@
-FROM python:3.12-slim-trixie
+FROM public.ecr.aws/docker/library/python:3.12-slim-trixie
 
 # Use Debian's Certbot and plugin together; building must not depend on PyPI.
 RUN install_packages() { \
