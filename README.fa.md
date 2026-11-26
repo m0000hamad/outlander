@@ -25,17 +25,7 @@
 روی Ubuntu 22.04 یا 24.04 (root):
 
 ```bash
-(
-  set -e
-  if [ -d "$HOME/outlander/.git" ]; then
-    git -C "$HOME/outlander" pull --ff-only
-  else
-    git clone https://github.com/m0000hamad/outlander.git "$HOME/outlander"
-  fi
-  cd "$HOME/outlander"
-  sudo bash scripts/install.sh
-  make doctor
-)
+(set -e; if [ -d "$HOME/outlander/.git" ]; then git -C "$HOME/outlander" pull --ff-only; else git clone https://github.com/m0000hamad/outlander.git "$HOME/outlander"; fi; cd "$HOME/outlander"; sudo bash scripts/install.sh; make doctor)
 ```
 
 این دستور از هر پوشه‌ای قابل اجرای مجدد است: مخزن موجود در `~/outlander` را به‌روز می‌کند، داده‌های محلی را حفظ می‌کند و با خطای به‌روزرسانی یا نصب متوقف می‌شود. پوشهٔ غیرخالیِ نامرتبط بازنویسی نمی‌شود.
