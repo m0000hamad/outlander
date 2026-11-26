@@ -56,7 +56,7 @@ def config(data: dict, env: dict | None = None) -> dict:
             {
                 "tag": "gw",
                 "protocol": "socks",
-                "settings": {"servers": [{"address": "127.0.0.1", "port": socks_port}]},
+                "settings": {"servers": [{"address": env.get("GATEWAY_SOCKS_HOST", "172.28.60.10"), "port": socks_port}]},
             }
         ],
     }
