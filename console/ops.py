@@ -306,6 +306,49 @@ def _gateway() -> tuple[str, int]:
     return ("127.0.0.1", int(env.get("GATEWAY_SOCKS_PORT", "10808")))
 
 
+def outbound_stats(tag: str | None = None, *, reset: bool = False) -> dict[str, dict[str, int]]:
+    pattern = f"outbound>>>{tag}>>>" if tag is not None else "outbound>>>"
+    command = ["xray", "api", "statsquery", f"--server=127.0.0.1:{render.OUTBOUND_STATS_PORT}",
+               f"--pattern={pattern}"]
+    if reset:
+        command.append("--reset")
+    status, body = _docker("POST", f"/containers/{SERVICES['gateway']}/exec",
+                           {"Cmd": command, "AttachStdout": True, "Tty": True}, timeout=5)
+    if status != 201:
+        raise DockerUnavailable("gateway stats exec failed")
+    exec_id = json.loads(body)["Id"]
+    status, body = _docker("POST", f"/exec/{exec_id}/start", {"Tty": True}, timeout=5)
+    if status != 200:
+        raise DockerUnavailable("gateway stats unavailable")
+    counters = {}
+    for stat in json.loads(body).get("stat", []):
+        parts = stat["name"].split(">>>")
+        if len(parts) == 4 and parts[0] == "outbound" and parts[2] == "traffic":
+            counters.setdefault(parts[1], {})[parts[3]] = int(stat.get("value", 0))
+    return counters
+
+
+def outbound_test(data: dict, channel: dict, mode: str) -> bool:
+    if mode == "tcp":
+        link = parse(channel["link"])
+        return probe.tcp_reachable(channel.get("resolve") or link.address, link.port)
+    if not data.get("secret"):
+        return False
+    config = render.gateway_config(data, env())
+    tag = render.outbound_tag(channel)
+    port = next(item["port"] for item in config["inbounds"] if item["tag"] == f"probe-{tag}")
+    status, body = _docker("GET", f"/containers/{SERVICES['gateway']}/json", timeout=5)
+    if status != 200:
+        return False
+    gateway = json.loads(body)["NetworkSettings"]["Networks"]["ol-core"]["IPAddress"]
+    if not gateway:
+        return False
+    return probe.socks5_http_reachable(
+        gateway, port, config["burstObservatory"]["pingConfig"]["destination"],
+        credentials=(tag, data["secret"][:24]),
+    )
+
+
 def _ready_peer_routes(rule: dict) -> list[tuple[dict, str]]:
     if not (ROOT / "data/peers/servers.json").exists():
         return []

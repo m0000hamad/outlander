@@ -41,7 +41,7 @@ class TunnelConfigTests(unittest.TestCase):
         data = base({"proto": "tcp", "listen": "2088", "target": "x.com:443", "mode": "dokodemo"})
         config = tunnel.config(data, {"GATEWAY_SOCKS_PORT": "11000"})
         self.assertEqual(config["outbounds"][0]["protocol"], "socks")
-        self.assertEqual(config["outbounds"][0]["settings"]["servers"][0]["port"], 11000)
+        self.assertEqual(config["outbounds"][0]["settings"]["port"], 11000)
         self.assertEqual(config["inbounds"][0]["port"], 2088)
 
     def test_render_writes_the_file(self):

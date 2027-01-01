@@ -18,13 +18,20 @@ def _read_exact(sock, size: int) -> bytes:
     return data
 
 
-def _socks_connect(proxy_host: str, proxy_port: int, host: str, port: int, timeout: float):
+def _socks_connect(proxy_host: str, proxy_port: int, host: str, port: int, timeout: float,
+                   credentials: tuple[str, str] | None = None):
     sock = socket.create_connection((proxy_host, proxy_port), timeout=timeout)
     try:
         sock.settimeout(timeout)
-        sock.sendall(b"\x05\x01\x00")
-        if _read_exact(sock, 2) != b"\x05\x00":
+        method = b"\x02" if credentials else b"\x00"
+        sock.sendall(b"\x05\x01" + method)
+        if _read_exact(sock, 2) != b"\x05" + method:
             raise OSError("SOCKS authentication rejected")
+        if credentials:
+            user, password = (value.encode("utf-8") for value in credentials)
+            sock.sendall(b"\x01" + bytes([len(user)]) + user + bytes([len(password)]) + password)
+            if _read_exact(sock, 2) != b"\x01\x00":
+                raise OSError("SOCKS credentials rejected")
         try:
             address = b"\x01" + socket.inet_aton(host)
         except OSError:
@@ -50,14 +57,15 @@ def _socks_connect(proxy_host: str, proxy_port: int, host: str, port: int, timeo
         raise
 
 
-def socks5_http_reachable(proxy_host: str, proxy_port: int, url: str, timeout: float = 6.0) -> bool:
+def socks5_http_reachable(proxy_host: str, proxy_port: int, url: str, timeout: float = 6.0, *,
+                          credentials: tuple[str, str] | None = None) -> bool:
     """Require an actual HTTP response through the authenticated tunnel, not a SOCKS ACK."""
     try:
         parsed = urllib.parse.urlsplit(url)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             return False
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
-        with _socks_connect(proxy_host, proxy_port, parsed.hostname, port, timeout) as raw:
+        with _socks_connect(proxy_host, proxy_port, parsed.hostname, port, timeout, credentials) as raw:
             sock = ssl.create_default_context().wrap_socket(raw, server_hostname=parsed.hostname) if parsed.scheme == "https" else raw
             try:
                 path = urllib.parse.urlunsplit(("", "", parsed.path or "/", parsed.query, ""))

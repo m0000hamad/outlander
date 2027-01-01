@@ -95,45 +95,40 @@ def xray_outbound(link: Link, tag: str, via: str | None = None) -> dict:
         outbound = {
             "tag": tag,
             "protocol": "vless",
-            "settings": {"vnext": [{"address": address, "port": port, "users": [user]}]},
+            "settings": {"address": address, "port": port, **user},
         }
     elif link.scheme == "vmess":
         user = {
             "id": link.uuid,
-            "alterId": int(link.params.get("aid") or 0),
             "security": link.params.get("scy") or "auto",
         }
         outbound = {
             "tag": tag,
             "protocol": "vmess",
-            "settings": {"vnext": [{"address": address, "port": port, "users": [user]}]},
+            "settings": {"address": address, "port": port, **user},
         }
     elif link.scheme == "trojan":
         server: dict = {"address": address, "port": port, "password": link.password}
         if link.flow:
             server["flow"] = link.flow
-        outbound = {"tag": tag, "protocol": "trojan", "settings": {"servers": [server]}}
+        outbound = {"tag": tag, "protocol": "trojan", "settings": server}
     elif link.scheme == "ss":
         outbound = {
             "tag": tag,
             "protocol": "shadowsocks",
             "settings": {
-                "servers": [
-                    {
-                        "address": address,
-                        "port": port,
-                        "method": link.method,
-                        "password": link.password,
-                        "uot": True,
-                    }
-                ]
+                "address": address,
+                "port": port,
+                "method": link.method,
+                "password": link.password,
+                "uot": True,
             },
         }
     elif link.scheme in {"socks", "http"}:
         server = {"address": address, "port": port}
         if link.uuid or link.password:
-            server["users"] = [{"user": link.uuid, "pass": link.password}]
-        outbound = {"tag": tag, "protocol": link.scheme, "settings": {"servers": [server]}}
+            server.update(user=link.uuid, **{"pass": link.password})
+        outbound = {"tag": tag, "protocol": link.scheme, "settings": server}
     else:
         raise LinkError(f"{link.scheme}: Xray cannot dial this protocol, use sing-box")
 

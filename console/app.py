@@ -270,6 +270,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             return self._send(200, ui.dashboard(context))
         if path == "/outbounds":
+            try:
+                counters = ops.outbound_stats()
+            except (OSError, ValueError, KeyError, ops.DockerUnavailable):
+                counters = None
+            if counters is not None:
+                for channel in context["channels"]:
+                    if channel.get("enabled"):
+                        channel["traffic"] = counters.get(ops.render.outbound_tag(channel), {})
             return self._send(200, ui.outbounds(context))
         if path == "/forwarding":
             return self._send(200, ui.forwarding(context))
@@ -317,6 +325,7 @@ class Handler(BaseHTTPRequestHandler):
             "/outbounds/delete": self._outbounds_delete,
             "/outbounds/toggle": self._outbounds_toggle,
             "/outbounds/apply": self._outbounds_apply,
+            "/outbounds/diagnostics": self._outbounds_diagnostics,
             "/forwarding/add": self._forwarding_add,
             "/forwarding/update": self._forwarding_update,
             "/forwarding/delete": self._forwarding_delete,
@@ -498,6 +507,26 @@ class Handler(BaseHTTPRequestHandler):
             message += f" ({warning})"
         ops.remember("apply", message)
         return "/outbounds", message, "err" if warning else "ok"
+
+    def _outbounds_diagnostics(self, form: dict[str, str]) -> tuple[str, str, str]:
+        tag = form.get("tag", "")
+        mode = form.get("mode")
+        data = ops.inventory()
+        channel = next((item for item in data["channels"] if item["tag"] == tag), None)
+        if not channel or not channel.get("enabled", True):
+            return "/outbounds", self._tr("flash.channel_missing", tag=tag), "err"
+        try:
+            if mode == "reset":
+                ops.outbound_stats(ops.render.outbound_tag(channel), reset=True)
+                return "/outbounds", self._tr("ob.reset_done", tag=tag), "ok"
+            if mode in {"tcp", "real"}:
+                label = self._tr(f"ob.test_{mode}")
+                ok = ops.outbound_test(data, channel, mode)
+                key = "ob.test_ok" if ok else "ob.test_failed"
+                return "/outbounds", self._tr(key, tag=tag, test=label), "ok" if ok else "err"
+        except (OSError, ValueError, KeyError, StopIteration, ops.DockerUnavailable):
+            pass
+        return "/outbounds", self._tr("ob.diagnostics_unavailable"), "err"
 
     def _outbounds_apply(self, form: dict[str, str]) -> tuple[str, str, str]:
         ops.render_all()

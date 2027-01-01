@@ -29,7 +29,7 @@ class VlessTests(unittest.TestCase):
     def test_cdn_link_becomes_xray_outbound(self):
         outbound = xray_outbound(parse(CDN), "ol-cdn-cdn2")
         self.assertEqual(outbound["protocol"], "vless")
-        self.assertEqual(outbound["settings"]["vnext"][0]["address"], "abr02.example.ir")
+        self.assertEqual(outbound["settings"]["address"], "abr02.example.ir")
         stream = outbound["streamSettings"]
         self.assertEqual(stream["network"], "ws")
         self.assertEqual(stream["security"], "none")
@@ -138,7 +138,7 @@ class RenderTests(unittest.TestCase):
         config = render.gateway_config(self.inventory(), {})
         hy2 = next(item for item in config["outbounds"] if item["tag"] == "ol-hy2-hy2a")
         self.assertEqual(hy2["protocol"], "socks")
-        self.assertEqual(hy2["settings"]["servers"][0]["port"], render.SINGBOX_SOCKS_BASE + 1)
+        self.assertEqual(hy2["settings"]["port"], render.SINGBOX_SOCKS_BASE + 1)
 
     def test_plain_vless_channel_is_bridged(self):
         config = render.gateway_config(self.inventory(), {})
