@@ -122,6 +122,15 @@ def add_channel(
     return channel
 
 
+OUTBOUND_STATS_PORT = 10900
+OUTBOUND_PROBE_PORT = 20000
+
+
+def outbound_probe_ports(channels: list[dict], reserved: set[int]) -> dict[str, int]:
+    ports = (port for port in range(OUTBOUND_PROBE_PORT, 65536) if port not in reserved)
+    return {outbound_tag(channel): next(ports) for channel in channels if channel.get("enabled", True)}
+
+
 def gateway_config(inventory: dict, env: dict | None = None) -> dict:
     env = env or {}
     settings = inventory.get("settings", {})
@@ -148,13 +157,10 @@ def gateway_config(inventory: dict, env: dict | None = None) -> dict:
                     "tag": tag,
                     "protocol": "socks",
                     "settings": {
-                        "servers": [
-                            {
-                                "address": "ol-singbox",
-                                "port": port,
-                                "users": [{"user": SOCKS_USER, "pass": secret[:24]}],
-                            }
-                        ]
+                        "address": "ol-singbox",
+                        "port": port,
+                        "user": SOCKS_USER,
+                        "pass": secret[:24],
                     },
                 }
             )
@@ -227,7 +233,11 @@ def gateway_config(inventory: dict, env: dict | None = None) -> dict:
     if channels:
         rules.append({"type": "field", "network": "tcp,udp", "balancerTag": "ol-auto"})
 
+    diagnostics = outbound_probe_ports(channels, {socks_port, http_port})
     config: dict = {
+        "stats": {},
+        "policy": {"system": {"statsOutboundUplink": True, "statsOutboundDownlink": True}},
+        "api": {"tag": "outbound-stats", "listen": f"127.0.0.1:{OUTBOUND_STATS_PORT}", "services": ["StatsService"]},
         "log": {"loglevel": "warning", "dnsLog": False},
         "dns": {
             "servers": ["1.1.1.1", "8.8.8.8", "localhost"],
@@ -257,6 +267,16 @@ def gateway_config(inventory: dict, env: dict | None = None) -> dict:
         "outbounds": outbounds,
         "routing": {"domainStrategy": "IPIfNonMatch", "rules": rules},
     }
+    if secret:
+        for tag, port in diagnostics.items():
+            config["inbounds"].append({
+                "tag": f"probe-{tag}", "protocol": "socks", "listen": "0.0.0.0", "port": port,
+                "settings": {"auth": "password", "accounts": [{"user": tag, "pass": secret[:24]}]},
+            })
+        rules[:0] = [
+            {"type": "field", "inboundTag": [f"probe-{tag}"], "outboundTag": tag}
+            for tag in diagnostics
+        ]
     if balancers:
         config["routing"]["balancers"] = balancers
         config["burstObservatory"] = {

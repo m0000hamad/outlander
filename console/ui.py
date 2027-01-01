@@ -274,13 +274,28 @@ def outbounds(ctx: dict) -> str:
                 if channel["enabled"]
                 else f'<span class="badge off"><span class="dot"></span>{esc(t(lang, "common.disabled"))}</span>'
             )
+            stats = channel.get("traffic")
+            sent = "—" if stats is None else f'{stats.get("uplink", 0):,}'
+            received = "—" if stats is None else f'{stats.get("downlink", 0):,}'
+            diagnostics = ""
+            if channel.get("enabled"):
+                buttons = "".join(
+                    f'<button class="btn ghost sm" name="mode" value="{mode}">{esc(t(lang, key))}</button>'
+                    for mode, key in (("tcp", "ob.test_tcp"), ("real", "ob.test_real"), ("reset", "ob.reset"))
+                    if mode != "reset" or stats is not None
+                )
+                diagnostics = (
+                    '<form method="post" action="/outbounds/diagnostics" class="row" style="gap:6px;margin:0">'
+                    f'{csrf_input(ctx["csrf"])}<input type="hidden" name="tag" value="{esc(channel["tag"])}">'
+                    f'{buttons}</form>'
+                )
             rows.append(
                 "<tr>"
                 f'<td><b>{esc(channel["tag"])}</b><div class="tiny muted">{esc(channel["group"])}</div></td>'
                 f'<td>{esc(channel["scheme"])}</td>'
                 f'<td class="mono tiny">{esc(channel["endpoint"])}</td>'
                 f'<td class="mono tiny">{esc(channel["detail"])}</td>'
-                f"<td>{state}</td>"
+                f"<td>{state}</td><td>{sent}</td><td>{received}</td><td>{diagnostics}</td>"
                 '<td><div class="row" style="gap:6px;flex-wrap:nowrap">'
                 '<form method="post" action="/outbounds/toggle" style="margin:0">'
                 f'{csrf_input(ctx["csrf"])}<input type="hidden" name="tag" value="{esc(channel["tag"])}">'
@@ -295,7 +310,8 @@ def outbounds(ctx: dict) -> str:
             f'<div class="card" style="margin-top:14px"><h2>{esc(t(lang, "ob.table_title"))}</h2>'
             f"<table><thead><tr><th>{esc(t(lang, 'ob.col_name'))}</th><th>{esc(t(lang, 'ob.col_proto'))}</th>"
             f"<th>{esc(t(lang, 'ob.col_endpoint'))}</th><th>{esc(t(lang, 'ob.col_path'))}</th>"
-            f"<th>{esc(t(lang, 'ob.col_state'))}</th><th></th></tr></thead><tbody>"
+            f"<th>{esc(t(lang, 'ob.col_state'))}</th><th>{esc(t(lang, 'ob.sent'))}</th>"
+            f"<th>{esc(t(lang, 'ob.received'))}</th><th></th><th></th></tr></thead><tbody>"
             + "".join(rows)
             + "</tbody></table>"
             f'<p class="tiny muted" style="margin-top:10px">{esc(t(lang, "ob.note"))}</p></div>'
