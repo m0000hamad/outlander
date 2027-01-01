@@ -180,7 +180,7 @@ make console-logs
 
 برای جابه‌جایی سریع تنظیمات اوتباند، فورواردها و سرورهای مقابل، از صفحهٔ «بکاپ و بازیابی» در کنسول فایل بگیرید و آن را در کنسول سرور جدید بازیابی کنید. فایل شامل اعتبار SSH سرورهای مقابل است؛ آن را خصوصی نگه دارید. دیتابیس پنل و گواهی‌ها در این فایل نیستند.
 
-آپدیت: `git pull && docker compose up -d --build` و بعد `make panel`.
+آپدیت: `git pull && sudo bash scripts/build-console.sh && sudo docker compose up -d --no-build` و بعد `make panel`.
 [docs/OPERATIONS.md](docs/OPERATIONS.md)
 
 ---

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bound console pulls and builds during installation. Reuse cached Python images, retry Docker Hub after ECR, then build a local Ubuntu console from signed packages if neither registry works. Diagnose DNS failures without changing host resolvers.
+
 - Render flat Xray outbound settings for the gateway and the Dokodemo SOCKS connection. Current Xray releases reject the former nested settings.
 - Show Xray sent and received bytes for each outbound, with per-outbound counter reset, a direct TCP port check, and an HTTPS check routed through the selected outbound. Counters start over when Xray restarts and include health-check traffic.
 

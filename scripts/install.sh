@@ -30,7 +30,12 @@ say() { printf '\033[36m==>\033[0m %s\n' "$*"; }
 
 say "installing packages"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
+if ! timeout 12 getent ahosts archive.ubuntu.com >/dev/null &&
+   ! timeout 12 getent ahosts ghcr.io >/dev/null &&
+   ! timeout 12 getent ahosts public.ecr.aws >/dev/null; then
+  echo "DNS lookup failed. Check resolvectl dns and /etc/resolv.conf, then retry. Cached images and local mirrors can still work." >&2
+fi
+apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update -qq
 apt-get install -y -qq ca-certificates curl jq nftables sqlite3 python3 openssl ufw unzip make cron >/dev/null
 
 if ! command -v docker >/dev/null 2>&1; then
@@ -103,8 +108,10 @@ if [[ "${HY2_ENABLED:-0}" == "1" ]]; then
   fi
 fi
 
+say "building the console"
+bash scripts/build-console.sh
 say "starting the stack"
-docker compose up -d --build
+docker compose up -d --no-build
 
 say "waiting for the panel database"
 for _ in $(seq 1 60); do

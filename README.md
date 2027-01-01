@@ -14,6 +14,8 @@ Persian guide: [README.fa.md](README.fa.md)
 
 ## Install
 
+The installer tries Amazon ECR and Docker Hub for Python. If both builds fail on Ubuntu 22.04 or 24.04, it uses debootstrap and signed Ubuntu packages from https://mirror.arvancloud.ir/ubuntu. Override the mirror with `sudo env OUTLANDER_UBUNTU_MIRROR=https://archive.ubuntu.com/ubuntu bash scripts/install.sh`. This fallback needs extra disk space and working DNS. Other uncached services still require GHCR. To retry just the console, run `sudo bash scripts/build-console.sh && sudo docker compose up -d --no-build console`.
+
 ```bash
 (set -e; if [ -d "$HOME/outlander/.git" ]; then git -C "$HOME/outlander" pull --ff-only; else git clone https://github.com/m0000hamad/outlander.git "$HOME/outlander"; fi; cd "$HOME/outlander"; sudo bash scripts/install.sh; make doctor)
 ```

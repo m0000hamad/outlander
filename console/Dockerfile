@@ -1,4 +1,5 @@
-FROM public.ecr.aws/docker/library/python:3.12-slim-trixie
+ARG PYTHON_IMAGE=public.ecr.aws/docker/library/python:3.12-slim-trixie
+FROM ${PYTHON_IMAGE}
 
 # Use Debian's Certbot and plugin together; building must not depend on PyPI.
 RUN install_packages() { \
