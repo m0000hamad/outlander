@@ -332,21 +332,28 @@ def outbound_test(data: dict, channel: dict, mode: str) -> bool:
     if mode == "tcp":
         link = parse(channel["link"])
         return probe.tcp_reachable(channel.get("resolve") or link.address, link.port)
+    return outbound_latency_ms(data, channel) is not None
+
+
+def outbound_latency_ms(data: dict, channel: dict) -> int | None:
+    """Measure the pinned HTTP request, excluding Docker and config lookup."""
     if not data.get("secret"):
-        return False
+        raise ValueError("Gateway unavailable")
     config = render.gateway_config(data, env())
     tag = render.outbound_tag(channel)
     port = next(item["port"] for item in config["inbounds"] if item["tag"] == f"probe-{tag}")
     status, body = _docker("GET", f"/containers/{SERVICES['gateway']}/json", timeout=5)
     if status != 200:
-        return False
+        raise ValueError("Gateway unavailable")
     gateway = json.loads(body)["NetworkSettings"]["Networks"]["ol-core"]["IPAddress"]
     if not gateway:
-        return False
-    return probe.socks5_http_reachable(
+        raise ValueError("Gateway unavailable")
+    start = time.monotonic()
+    ok = probe.socks5_http_reachable(
         gateway, port, config["burstObservatory"]["pingConfig"]["destination"],
         credentials=(tag, data["secret"][:24]),
     )
+    return max(1, round((time.monotonic() - start) * 1000)) if ok else None
 
 
 def _ready_peer_routes(rule: dict) -> list[tuple[dict, str]]:

@@ -16,7 +16,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import backup, i18n, ops, ui, peers, traffic
+from . import access, backup, i18n, ops, ui, peers, traffic
 
 USER = os.environ.get("CONSOLE_USER", "admin")
 PORT = int(os.environ.get("CONSOLE_PORT", "8099"))
@@ -266,7 +266,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json.dumps(traffic.sample(ops.ROOT)), "application/json; charset=utf-8")
         if path == "/backup/download":
             return self._backup_download()
-        context = self._context(token, params, include_panel=path not in {"/peers", "/backup"})
+        context = self._context(token, params, include_panel=path not in {"/peers", "/backup", "/proxies"})
+        if path == "/proxies":
+            return self._send(200, access.page(context))
         if path == "/":
             return self._send(200, ui.dashboard(context))
         if path == "/outbounds":
@@ -305,6 +307,27 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect("/login")
         if not _safe_equal(form.get("_csrf", ""), csrf_for(token)):
             return self._send(400, "csrf token mismatch", "text/plain; charset=utf-8")
+
+        if (path == "/outbounds/diagnostics" and form.get("mode") == "real"
+                and "application/json" in self.headers.get("Accept", "")):
+            data = ops.inventory()
+            channel = next((c for c in data["channels"] if c["tag"] == form.get("tag")), None)
+            if not channel or not channel.get("enabled", True):
+                return self._send(404, "{}", "application/json")
+            try:
+                ms = ops.outbound_latency_ms(data, channel)
+            except (OSError, ValueError, KeyError, StopIteration, ops.DockerUnavailable):
+                return self._send(503, "{}", "application/json")
+            return self._send(200, json.dumps({"ms": ms}), "application/json")
+
+        if path == "/access":
+            try:
+                access.change(form)
+            except (OSError, ValueError, KeyError, StopIteration, ops.DockerUnavailable) as exc:
+                message = str(exc) if isinstance(exc, ValueError) else (
+                    "عملیات انجام نشد. پورت و سرویس را بررسی کنید." if self._lang() == "fa" else "Check the port and service.")
+                return self._redirect("/proxies", message, "err")
+            return self._redirect("/proxies")
 
         if path == "/logout":
             with _LOCK:
@@ -450,6 +473,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _restart_gateway(self) -> str:
         try:
+            if ops.container_state("singbox")["state"] not in {"missing", "unknown", "exited"}:
+                status, _ = ops._docker("POST", "/containers/ol-singbox/kill?signal=HUP")
+                if status != 204:
+                    return "sing-box reload failed"
             ops.container_action("gateway", "restart")
             return ""
         except Exception as exc:  # noqa: BLE001

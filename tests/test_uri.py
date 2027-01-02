@@ -140,6 +140,14 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(hy2["protocol"], "socks")
         self.assertEqual(hy2["settings"]["port"], render.SINGBOX_SOCKS_BASE + 1)
 
+    def test_vless_tcp_http_header(self):
+        from outlander.singbox import singbox_outbound
+        from outlander.uri import parse
+        url = "vless://11111111-1111-4111-8111-111111111111@example.com:1111?security=none&type=tcp&headerType=http&path=%2F"
+        transport = singbox_outbound(parse(url), "test")["transport"]
+        self.assertEqual(transport, {"type": "http", "method": "GET", "path": "/"})
+        self.assertEqual(singbox_outbound(parse(url + "&host=example.org"), "test")["transport"]["host"], ["example.org"])
+
     def test_plain_vless_channel_is_bridged(self):
         config = render.gateway_config(self.inventory(), {})
         cdn = next(item for item in config["outbounds"] if item["tag"] == "ol-cdn-cdn2")

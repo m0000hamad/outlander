@@ -59,6 +59,11 @@ def _transport(link: Link) -> dict | None:
         return plain
     if network == "tcp":
         if (link.params.get("headertype") or "none") == "http":
+            if link.scheme == "vless":
+                request = {"type": "http", "method": "GET", "path": link.path or "/"}
+                if link.host:
+                    request["host"] = [link.host]
+                return request
             raise LinkError(
                 "tcp+http-header without TLS cannot be bridged; use a ws link or enable TLS"
             )

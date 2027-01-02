@@ -60,6 +60,12 @@ table{{width:100%;border-collapse:collapse;margin-top:6px;font-size:13px}}
 th{{text-align:start;font-weight:500;color:var(--muted);font-size:11.5px;padding:8px 10px;border-bottom:1px solid var(--line)}}
 td{{padding:10px;border-bottom:1px solid #18202d;vertical-align:middle}}
 tr:last-child td{{border-bottom:none}}
+.real-ping{{display:inline-block;margin-inline-start:8px;white-space:nowrap;font-size:13px;
+  font-weight:650;font-variant-numeric:tabular-nums;color:var(--muted)}}
+.real-ping[data-tone="ok"]{{color:var(--ok)}}
+.real-ping[data-tone="warn"]{{color:var(--warn)}}
+.real-ping[data-tone="bad"]{{color:var(--bad)}}
+.real-ping[dir="auto"]{{unicode-bidi:isolate}}
 .badge{{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;
   font-size:11.5px;border:1px solid var(--line);color:var(--muted)}}
 .badge .dot{{width:7px;height:7px;border-radius:50%;background:var(--muted)}}
@@ -90,6 +96,7 @@ def _nav(active: str, lang: str, csrf: str) -> str:
     items = [
         ("/", t(lang, "nav.dashboard")),
         ("/outbounds", t(lang, "nav.outbounds")),
+        ("/proxies", "پروکسی‌ها" if lang == "fa" else "Proxies"),
         ("/forwarding", t(lang, "nav.forwarding")),
         ("/peers", t(lang, "nav.peers")),
         ("/backup", t(lang, "nav.backup")),
@@ -291,7 +298,7 @@ def outbounds(ctx: dict) -> str:
                 )
             rows.append(
                 "<tr>"
-                f'<td><b>{esc(channel["tag"])}</b><div class="tiny muted">{esc(channel["group"])}</div></td>'
+                f'<td><b>{esc(channel["tag"])}</b><output hidden dir="auto" class="real-ping" aria-live="polite"></output><div class="tiny muted">{esc(channel["group"])}</div></td>'
                 f'<td>{esc(channel["scheme"])}</td>'
                 f'<td class="mono tiny">{esc(channel["endpoint"])}</td>'
                 f'<td class="mono tiny">{esc(channel["detail"])}</td>'
@@ -316,6 +323,49 @@ def outbounds(ctx: dict) -> str:
             + "</tbody></table>"
             f'<p class="tiny muted" style="margin-top:10px">{esc(t(lang, "ob.note"))}</p></div>'
         )
+        table += """<script>
+document.querySelectorAll('form[action="/outbounds/diagnostics"]').forEach(form => {
+  const button = form.querySelector('button[value="real"]');
+  const output = form.closest('tr').querySelector('.real-ping');
+  if (!button || !output) return;
+  const fa = document.documentElement.lang.startsWith('fa');
+  function show(text, tone) {
+    output.hidden = false;
+    output.dataset.tone = tone;
+    output.textContent = text;
+    button.title = text;
+  }
+  form.addEventListener('submit', async event => {
+    if (event.submitter !== button) return;
+    event.preventDefault();
+    if (button.disabled) return;
+    const body = new URLSearchParams(new FormData(form));
+    body.set('mode', 'real');
+    button.disabled = true;
+    show(fa ? 'در حال تست…' : 'Testing…', 'wait');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25000);
+    try {
+      const response = await fetch(form.action, {method:'POST', body,
+        headers:{Accept:'application/json'}, signal:controller.signal});
+      if (response.redirected) return show(fa ? 'ورود مجدد' : 'Sign in again', 'bad');
+      if (!response.ok) throw new Error();
+      const {ms} = await response.json();
+      if (Number.isInteger(ms) && ms > 0) {
+        show(ms + ' ms', ms < 300 ? 'ok' : ms < 800 ? 'warn' : 'bad');
+      } else {
+        show(fa ? 'بی‌پاسخ' : 'No response', 'bad');
+      }
+    } catch (error) {
+      show(error.name === 'AbortError' ? (fa ? 'اتمام زمان' : 'Timeout') :
+        (fa ? 'خطای تست' : 'Test error'), 'bad');
+    } finally {
+      clearTimeout(timer);
+      button.disabled = false;
+    }
+  });
+});
+</script>"""
     else:
         table = (
             f'<div class="card" style="margin-top:14px"><h2>{esc(t(lang, "ob.table_title"))}</h2>'

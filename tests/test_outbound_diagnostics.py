@@ -30,3 +30,34 @@ class OutboundDiagnosticsTests(unittest.TestCase):
         self.assertIn(f"--pattern=outbound>>>{self.tag}>>>", command)
         self.assertIn("--reset", command)
 
+
+    def test_latency_excludes_docker_and_handles_failure(self):
+        network = (200, b'{"NetworkSettings":{"Networks":{"ol-core":{"IPAddress":"127.0.0.1"}}}}')
+        with patch.object(ops, "_docker", return_value=network), \
+                patch.object(ops.probe, "socks5_http_reachable", side_effect=[True, False]), \
+                patch.object(ops.time, "monotonic", side_effect=[1.0, 1.427, 3.0]):
+            self.assertEqual(ops.outbound_latency_ms(self.inventory, self.channel), 427)
+            self.assertIsNone(ops.outbound_latency_ms(self.inventory, self.channel))
+
+    def test_latency_output_per_row(self):
+        from console import ui
+        row = dict(tag="one", enabled=True, group="cdn", scheme="ss", endpoint="example.org", detail="")
+        for lang in ("fa", "en"):
+            page = ui.outbounds(dict(lang=lang, flash="", channels=[row, dict(row, tag="two")], csrf="test"))
+            self.assertEqual(page.count('class="real-ping"'), 2)
+            self.assertIn('event.submitter !== button', page)
+
+    def test_real_json_uses_authenticated_form_and_returns_ms(self):
+        from console import app
+        from unittest.mock import Mock
+        handler = Mock(path="/outbounds/diagnostics", headers={"Accept": "application/json"})
+        handler._session.return_value = "test"
+        handler._form.return_value = {"_csrf": app.csrf_for("test"), "mode": "real", "tag": "one"}
+        with patch.object(ops, "inventory", return_value=self.inventory), \
+                patch.object(ops, "outbound_latency_ms", return_value=427) as run:
+            app.Handler.do_POST(handler)
+            handler._send.assert_called_once_with(200, '{"ms": 427}', "application/json")
+            handler._form.return_value["_csrf"] = "invalid"
+            app.Handler.do_POST(handler)
+            self.assertEqual(handler._send.call_args.args[0], 400)
+            run.assert_called_once()
