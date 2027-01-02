@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from outlander import forward, tunnel
+from outlander import forward, render, tunnel
 
 
 def base(*rules: dict) -> dict:
@@ -39,10 +39,25 @@ class DokodemoInboundTests(unittest.TestCase):
 class TunnelConfigTests(unittest.TestCase):
     def test_outbound_points_at_the_gateway(self):
         data = base({"proto": "tcp", "listen": "2088", "target": "x.com:443", "mode": "dokodemo"})
-        config = tunnel.config(data, {"GATEWAY_SOCKS_PORT": "11000"})
+        config = tunnel.config(data, {"TUNNEL_SOCKS_PORT": "11000"})
         self.assertEqual(config["outbounds"][0]["protocol"], "socks")
         self.assertEqual(config["outbounds"][0]["settings"]["port"], 11000)
         self.assertEqual(config["inbounds"][0]["port"], 2088)
+
+    def test_forwarding_never_uses_domestic_bypass(self):
+        for count in range(3):
+            channels = [{"tag": str(i), "link": "vless://11111111-1111-4111-8111-111111111111@example.com:443"} for i in range(count)]
+            gateway = render.gateway_config({"channels": channels, "settings": {"direct_domestic": True}})
+            inbound = next(i for i in gateway["inbounds"] if i["tag"] == "tunnel-in")
+            self.assertEqual(inbound["port"], tunnel.config(base())["outbounds"][0]["settings"]["port"])
+            self.assertNotIn("sniffing", inbound)
+            route = gateway["routing"]["rules"][0]
+            self.assertEqual(route["inboundTag"], ["tunnel-in"])
+            if count == 2:
+                pool = next(b for b in gateway["routing"]["balancers"] if b["tag"] == route["balancerTag"])
+                self.assertEqual(pool["fallbackTag"], render.outbound_tag(channels[0]))
+            else:
+                self.assertEqual(route["outboundTag"], render.outbound_tag(channels[0]) if count else "block")
 
     def test_render_writes_the_file(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -7,6 +7,7 @@ import re
 import secrets
 from pathlib import Path
 
+from .tunnel import gateway_endpoint
 from .singbox import (
     hysteria2_inbound,
     needs_bridge,
@@ -233,7 +234,8 @@ def gateway_config(inventory: dict, env: dict | None = None) -> dict:
     if channels:
         rules.append({"type": "field", "network": "tcp,udp", "balancerTag": "ol-auto"})
 
-    diagnostics = outbound_probe_ports(channels, {socks_port, http_port})
+    _, tunnel_port = gateway_endpoint(env)
+    diagnostics = outbound_probe_ports(channels, {socks_port, http_port, tunnel_port})
     config: dict = {
         "stats": {},
         "policy": {"system": {"statsOutboundUplink": True, "statsOutboundDownlink": True}},
@@ -288,6 +290,23 @@ def gateway_config(inventory: dict, env: dict | None = None) -> dict:
                 "timeout": "5s",
             },
         }
+    # A forwarded client SNI must never trigger domestic bypass. Keep this
+    # listener internal and route solely on its tag, without sniffing.
+    config["inbounds"].append({
+        "tag": "tunnel-in", "protocol": "socks", "listen": "0.0.0.0",
+        "port": tunnel_port, "settings": {"auth": "noauth", "udp": True},
+    })
+    route = {"type": "field", "inboundTag": ["tunnel-in"]}
+    if len(channels) > 1:
+        balancers.append({
+            "tag": "ol-tunnel", "selector": ["ol-"],
+            "strategy": {"type": settings.get("strategy", "leastPing")},
+            "fallbackTag": outbound_tag(channels[0]),
+        })
+        route["balancerTag"] = "ol-tunnel"
+    else:
+        route["outboundTag"] = outbound_tag(channels[0]) if channels else "block"
+    rules.insert(len(diagnostics) if secret else 0, route)
     if dns_hosts:
         config["dns"]["hosts"] = dns_hosts
     return config

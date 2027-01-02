@@ -303,7 +303,7 @@ def _now() -> str:
 
 def _gateway() -> tuple[str, int]:
     env = render.read_env(ROOT)
-    return ("127.0.0.1", int(env.get("GATEWAY_SOCKS_PORT", "10808")))
+    return tunnel.gateway_endpoint(env)
 
 
 def outbound_stats(tag: str | None = None, *, reset: bool = False) -> dict[str, dict[str, int]]:

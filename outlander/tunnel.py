@@ -46,9 +46,17 @@ def dokodemo_inbounds(data: dict) -> list[dict]:
     return inbounds
 
 
+def gateway_endpoint(env: dict) -> tuple[str, int]:
+    """Internal Docker endpoint shared by the forwarder and its health checks."""
+    port = int(env.get("TUNNEL_SOCKS_PORT", 10810))
+    if port in {int(env.get("GATEWAY_SOCKS_PORT", 10808)), int(env.get("GATEWAY_HTTP_PORT", 10809))}:
+        raise ValueError("TUNNEL_SOCKS_PORT must be distinct from gateway ports")
+    return env.get("GATEWAY_SOCKS_HOST", "172.28.60.10"), port
+
+
 def config(data: dict, env: dict | None = None) -> dict:
     env = env or {}
-    socks_port = int(env.get("GATEWAY_SOCKS_PORT", 10808))
+    host, socks_port = gateway_endpoint(env)
     return {
         "log": {"loglevel": "warning"},
         "inbounds": dokodemo_inbounds(data),
@@ -56,7 +64,7 @@ def config(data: dict, env: dict | None = None) -> dict:
             {
                 "tag": "gw",
                 "protocol": "socks",
-                "settings": {"address": env.get("GATEWAY_SOCKS_HOST", "172.28.60.10"), "port": socks_port},
+                "settings": {"address": host, "port": socks_port},
             }
         ],
     }
